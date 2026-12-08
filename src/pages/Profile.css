@@ -1,0 +1,58 @@
+.account-page {
+  max-width: 72rem;
+  padding-block: clamp(1.5rem, 4vw, 3.5rem);
+}
+.account-page h1 { margin: 0 0 1.25rem; font-size: clamp(1.7rem, 3vw, 2.4rem); }
+.account-grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); align-items: start; gap: 1.25rem; }
+.account-card, .account-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow);
+}
+.account-identity {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  border-radius: 1.2rem 1.2rem 0 0;
+  background: radial-gradient(ellipse at top right, #1564a9, transparent 75%), var(--navy);
+  color: white;
+  overflow-wrap: anywhere;
+}
+.account-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  border: 1px solid #ffffff80;
+  background: #ffffff20;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+.account-page h2 { margin: 0; font-size: 1.25rem; }
+.account-identity h2 + span { font-size: .875rem; color: #d3e6ff; }
+.account-details, .account-panel { padding: clamp(1rem, 3vw, 1.5rem); }
+.account-details h3 { margin: 0; font-size: 1rem; }
+.account-details dl { margin: 1rem 0 1.25rem; }
+.account-details dt, .account-link small { color: var(--muted); font-size: .875rem; }
+.account-details dd { margin: .15rem 0 .85rem; overflow-wrap: anywhere; font-weight: 600; }
+.account-exit {
+  display: inline-flex; gap: .6rem; align-items: center; min-height: 44px;
+  padding: .5rem 1rem; border: 1px solid var(--line); border-radius: .75rem; font-weight: 600;
+}
+.account-exit:hover { color: var(--blue-d); background: var(--soft); }
+.account-sections, .account-panel { display: grid; gap: 1rem; }
+.account-link {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .85rem;
+  padding: 1rem; border-radius: .85rem; border: 1px solid var(--line);
+}
+.account-link:hover, .account-link:focus-visible { background: var(--soft); border-color: var(--blue); }
+.account-link small { display: block; margin-top: .2rem; }
+.account-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; background: var(--soft); border-radius: .75rem; }
+.account-icon, .account-link > svg { color: var(--blue); }
+@media (max-width: 44rem) {
+  .account-grid { grid-template-columns: minmax(0, 1fr); }
+  .account-link { gap: .6rem; padding: .75rem; }
+}
