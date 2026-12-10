@@ -1,97 +1,80 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { User } from '@supabase/supabase-js'
-import { supabase } from '../lib/supabase'
+import { onIdTokenChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  sendEmailVerification, updateProfile, signOut as firebaseSignOut } from '@firebase/auth'
+import { firebaseAuth } from '../lib/firebase'
+import { dataSession, supabase } from '../lib/supabase'
 
 export type Role = 'customer' | 'manager' | 'admin'
+export type Profile = { id: string; full_name: string | null; phone: string | null; role: Role; is_blocked: boolean }
+type User = { id: string; email: string; user_metadata: { full_name: string | null } }
+type State = { user: User | null; profile: Profile | null; loading: boolean; dataError: boolean }
+const initial: State = { user: null, profile: null, loading: true, dataError: false }
 
-export type Profile = {
-  id: string
-  full_name: string | null
-  phone: string | null
-  role: Role
-  is_blocked: boolean
+export function authMessage(error: unknown) {
+  const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+  const messages: Record<string,string> = {
+    'auth/email-already-in-use': 'Този имейл вече е регистриран. Избери вход или забравена парола.',
+    'auth/invalid-credential': 'Невалиден имейл или парола.',
+    'auth/weak-password': 'Избери по-силна парола.',
+    'auth/too-many-requests': 'Изчакай малко и опитай отново.',
+    'auth/popup-closed-by-user': 'Входът с Google беше прекъснат.',
+    'auth/operation-not-allowed': 'Този метод за вход още не е включен във Firebase.',
+  }
+  return messages[code] ?? 'Заявката не успя. Опитай отново.'
 }
 
-type AuthState = {
-  user: User | null
-  profile: Profile | null
-  loading: boolean
-  isStaff: boolean
-  isAdmin: boolean
-  signIn: (email: string, password: string) => Promise<string | null>
-  signUp: (email: string, password: string, fullName: string) => Promise<string | null>
-  signOut: () => Promise<void>
+async function signUp(email: string, password: string, name: string) {
+  try {
+    const { user } = await createUserWithEmailAndPassword(firebaseAuth, email, password)
+    await updateProfile(user, { displayName: name })
+    await sendEmailVerification(user)
+    return null
+  } catch (error) { return authMessage(error) }
 }
-
+async function signIn(email: string, password: string) {
+  try {
+    const { user } = await signInWithEmailAndPassword(firebaseAuth, email, password)
+    if (user.emailVerified) return null
+    await sendEmailVerification(user)
+    return 'Имейлът още не е потвърден. Изпратихме ти нова връзка. Отвори я и влез отново.'
+  } catch (error) { return authMessage(error) }
+}
+const signOut = () => firebaseSignOut(firebaseAuth)
+type AuthState = State & { signIn: typeof signIn; signUp: typeof signUp; signOut: typeof signOut; isStaff: boolean; isAdmin: boolean }
 const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  async function loadProfile(u: User | null) {
-    if (!u) {
-      setProfile(null)
-      return
-    }
-    const { data } = await supabase
-      .from('profiles')
-      .select('id, full_name, phone, role, is_blocked')
-      .eq('id', u.id)
-      .single()
-    setProfile(data as Profile | null)
-  }
-
+  const [state, setState] = useState(initial)
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data }) => {
-      const u = data.session?.user ?? null
-      setUser(u)
-      await loadProfile(u)
-      setLoading(false)
+    let version = 0
+    let activeUid: string | undefined
+    const unsubscribe = onIdTokenChanged(firebaseAuth, async account => {
+      const current = ++version
+      if (!account?.emailVerified) {
+        activeUid = undefined
+        setState({ ...initial, loading: false })
+        return
+      }
+      if (account.uid !== activeUid) setState(initial)
+      activeUid = account.uid
+      try {
+        const session = await dataSession(account)
+        const { data: profile, error } = await supabase.from('profiles').select('id,full_name,phone,role,is_blocked')
+          .eq('id', session.id).single<Profile>()
+        if (error) throw error
+        if (current === version) setState({ loading: false, dataError: false, profile,
+          user: { id: session.id, email: account.email ?? '', user_metadata: { full_name: account.displayName } } })
+      } catch {
+        if (current === version) setState(previous => ({ ...previous, loading: false, dataError: true }))
+      }
     })
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      const u = session?.user ?? null
-      setUser(u)
-      setTimeout(() => loadProfile(u), 0) // setTimeout, за да не се блокира Supabase
-    })
-
-    return () => sub.subscription.unsubscribe()
+    return () => { version++; unsubscribe() }
   }, [])
-
-  async function signIn(email: string, password: string) {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    return error ? 'Невалиден имейл или парола' : null
-  }
-
-  async function signUp(email: string, password: string, fullName: string) {
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: fullName } },
-    })
-    return error ? error.message : null
-  }
-
-  async function signOut() {
-    await supabase.auth.signOut()
-  }
-
-  const isAdmin = profile?.role === 'admin'
-  const isStaff = profile?.role === 'admin' || profile?.role === 'manager'
-
-  return (
-    <AuthContext.Provider
-      value={{ user, profile, loading, isStaff, isAdmin, signIn, signUp, signOut }}
-    >
-      {children}
-    </AuthContext.Provider>
-  )
+  const isAdmin = state.profile?.role === 'admin'
+  return <AuthContext.Provider value={{ ...state, signIn, signUp, signOut, isAdmin, isStaff: isAdmin || state.profile?.role === 'manager' }}>{children}</AuthContext.Provider>
 }
-
 export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth трябва да е вътре в AuthProvider')
-  return ctx
+  const context = useContext(AuthContext)
+  if (!context) throw new Error('Липсва AuthProvider')
+  return context
 }

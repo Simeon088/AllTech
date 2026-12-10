@@ -48,36 +48,44 @@ function parseFilters(p: URLSearchParams): Filters {
 const num = (s: string) => (s !== '' && Number.isFinite(Number(s)) ? Number(s) : null)
 
 export default function Catalog() {
+  const [attempt, setAttempt] = useState(0)
+  return <CatalogView key={attempt} retry={() => setAttempt(n => n + 1)} />
+}
+
+function CatalogView({ retry }: { retry: () => void }) {
   const [params, setParams] = useSearchParams()
   const f = useMemo(() => parseFilters(params), [params])
 
-  const [cats, setCats] = useState<Category[]>([])
+  const [cats, setCats] = useState<Category[] | null>(null)
+  const [categoryError, setCategoryError] = useState(false)
   const [brands, setBrands] = useState<Brand[]>([])
-  const [items, setItems] = useState<ProductCardData[] | null>(null)
-  const [total, setTotal] = useState(0)
-  const [err, setErr] = useState<string | null>(null)
+  const [result, setResult] = useState<{ filters: Filters; items: ProductCardData[]; total: number; failed: boolean } | null>(null)
 
   useEffect(() => {
     supabase.from('categories').select('id, parent_id, name, slug')
       .eq('is_active', true).order('sort_order')
-      .then(({ data }) => setCats((data ?? []) as Category[]))
+      .then(({ data, error }) => {
+        setCategoryError(Boolean(error))
+        if (!error) setCats(data ?? [])
+      })
     supabase.from('brands').select('id, name').order('name')
       .then(({ data }) => setBrands((data ?? []) as Brand[]))
   }, [])
 
-  const catsReady = cats.length > 0
-  const currentCat = cats.find((c) => c.slug === f.category)
+  const currentCat = cats?.find((c) => c.slug === f.category)
 
   // ID на категорията + подкатегориите ѝ
   const catIds = useMemo(() => {
     if (!f.category) return null
+    if (!cats) return null
     const c = cats.find((x) => x.slug === f.category)
     if (!c) return []
     return [c.id, ...cats.filter((x) => x.parent_id === c.id).map((x) => x.id)]
   }, [cats, f.category])
 
   useEffect(() => {
-    if (f.category && !catsReady) return
+    if (f.category && !catIds) return
+    if (catIds?.length === 0) return
     let cancelled = false
 
     let query = supabase
@@ -105,19 +113,13 @@ export default function Catalog() {
       .returns<ProductCardData[]>()
       .then(({ data, error, count }) => {
         if (cancelled) return
-        if (error) {
-          setErr(error.message)
-        } else {
-          setErr(null)
-          setItems(data ?? [])
-          setTotal(count ?? 0)
-        }
+        setResult({ filters: f, items: data ?? [], total: count ?? 0, failed: Boolean(error) })
       })
 
     return () => {
       cancelled = true
     }
-  }, [f, catIds, catsReady])
+  }, [f, catIds])
 
   // промяна на филтри; връща на страница 1, освен ако не сменяме страницата
   function update(changes: Record<string, string | string[] | null>) {
@@ -148,8 +150,12 @@ export default function Catalog() {
     setParams(f.q ? new URLSearchParams({ q: f.q }) : new URLSearchParams())
   }
 
+  const current = result?.filters === f ? result : null
+  const items = catIds?.length === 0 ? [] : current?.items ?? null
+  const total = current?.total ?? 0
+  const err = current?.failed || (categoryError && f.category)
   const pages = Math.max(1, Math.ceil(total / PAGE))
-  const parents = cats.filter((c) => c.parent_id === null)
+  const parents = cats?.filter((c) => c.parent_id === null) ?? []
   const title = f.q
     ? `Резултати за „${f.q}“`
     : f.promo
@@ -167,12 +173,13 @@ export default function Catalog() {
       <div className="layout">
         <aside className="flt">
           <h5>Категория</h5>
+          {categoryError && <p role="alert">Категориите не се заредиха. <button onClick={retry}>Опитай отново</button></p>}
           <select value={f.category} onChange={(e) => update({ category: e.target.value })}>
             <option value="">Всички</option>
             {parents.map((p) => (
               <optgroup key={p.id} label={p.name}>
                 <option value={p.slug}>Всички в „{p.name}“</option>
-                {cats.filter((c) => c.parent_id === p.id).map((c) => (
+                {cats?.filter((c) => c.parent_id === p.id).map((c) => (
                   <option key={c.id} value={c.slug}>{c.name}</option>
                 ))}
               </optgroup>
@@ -219,7 +226,7 @@ export default function Catalog() {
 
         <section>
           <div className="bar">
-            <span>Намерени: {total} {total === 1 ? 'продукт' : 'продукта'}</span>
+            <span>{items && !err && `Намерени: ${total} ${total === 1 ? 'продукт' : 'продукта'}`}</span>
             <select value={f.sort} onChange={(e) => update({ sort: e.target.value })} aria-label="Сортиране">
               {Object.entries(SORTS).map(([k, v]) => (
                 <option key={k} value={k}>{v.label}</option>
@@ -227,11 +234,11 @@ export default function Catalog() {
             </select>
           </div>
 
-          {err && <p className="err">Грешка: {err}</p>}
+          {current?.failed && <p className="err" role="alert">Продуктите не се заредиха. <button onClick={retry}>Опитай отново</button></p>}
           {items === null && !err && <p className="empty">Зареждане...</p>}
-          {items?.length === 0 && <p className="empty">Няма продукти по тези критерии.</p>}
+          {!err && items?.length === 0 && <p className="empty">Няма продукти по тези критерии.</p>}
 
-          <div className="grid">{items?.map((p) => <ProductCard key={p.id} p={p} />)}</div>
+          <div className="product-grid">{items?.map((p) => <ProductCard key={p.id} p={p} />)}</div>
 
           {pages > 1 && (
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center', margin: '22px 0' }}>

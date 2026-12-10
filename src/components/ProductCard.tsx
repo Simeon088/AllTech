@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
-import { money, stars } from '../lib/format'
+import { money } from '../lib/format'
 
 export type ProductCardData = {
   categories?: { slug: string } | null
@@ -43,46 +43,42 @@ export default function ProductCard({ p }: { p: ProductCardData }) {
     'ram-pamet': 'ram',
   }
   const icon = categoryIcons[p.categories?.slug ?? '']
-  const specs = [...p.product_specs].sort((a, b) => a.sort_order - b.sort_order).slice(0, 3)
+  const specs = [...p.product_specs].sort((a, b) => a.sort_order - b.sort_order).slice(0, 4)
   const discount = p.old_price ? Math.round(100 - (p.price / p.old_price) * 100) : 0
 
+  const [leva, stotinki] = (p.price * 1.95583).toFixed(2).split('.')
+  const productUrl = `/product/${p.slug}`
+
   return (
-    <article className="card">
-      <Link className="img" aria-label={p.name} to={`/product/${p.slug}`}>
-        {img ? (
-          <img src={img.url} alt={p.name}
-               style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-        ) : icon ? (
-          <img className="category-art" src={'/storefront/' + icon + '.svg'} alt="" />
-        ) : (
-          <Placeholder />
-        )}
-      </Link>
-      {discount > 0 && <span className="disc">-{discount}%</span>}
-      <button className={`fav${has(p.id) ? ' on' : ''}`} aria-label="Добави в любими"
-              onClick={() => toggle(p.id)}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M12 21s-8-5.5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 10c0 5.5-8 11-8 11z" />
-        </svg>
-      </button>
-      <div className="bn">{p.brands?.name}</div>
-      <Link className="nm" to={`/product/${p.slug}`}>{p.name}</Link>
-      <ul className="sp2">
-        {specs.map((s) => (
-          <li key={s.name}><span>{s.name}</span><b>{s.value}</b></li>
-        ))}
-      </ul>
-      {p.reviews_count > 0 && (
-        <div className="st">{stars(p.avg_rating)}<small>({p.reviews_count})</small></div>
-      )}
-      <div className="pr">
-        <b>{money(p.price)}</b>
-        {p.old_price && <s>{money(p.old_price)}</s>}
+    <article className="listing-product">
+      <div className="listing-visual">
+        <Link to={productUrl} aria-label={p.name}>
+          {img ? <img src={img.url} alt="" loading="lazy" />
+            : icon ? <img src={'/storefront/' + icon + '.svg'} alt="" loading="lazy" />
+            : <Placeholder />}
+          <span className="listing-details">Виж повече <span aria-hidden="true">→</span></span>
+        </Link>
+        {discount > 0 && <span className="listing-discount">-{discount}%</span>}
+          <button className="listing-favorite" type="button" aria-label={`Любими: ${p.name}`} aria-pressed={has(p.id)} onClick={() => toggle(p.id)}>
+            {has(p.id) ? '♥' : '♡'}
+          </button>
       </div>
-      <button className="add" disabled={p.stock < 1} onClick={() => add(p.id)}>
-        {p.stock < 1 ? 'Изчерпан' : 'Добави в количката'}
-      </button>
-      <Link className="compare-link" to={'/compare?ids=' + p.id}>Сравни</Link>
+      <Link className="listing-name" to={productUrl}>{p.name}</Link>
+      {specs.length > 0 && <ul className="listing-specs">
+        {specs.map(s => <li key={s.name}><span aria-hidden="true">✓</span><span>{s.name}: <b>{s.value}</b></span></li>)}
+      </ul>}
+      <div className="listing-price">
+        {p.old_price !== null && p.old_price > p.price &&
+          <small>Предишна: <s>{money(p.old_price)}</s> {discount > 0 && <em>(-{discount}%)</em>}</small>}
+        <strong>{money(p.price)}</strong>
+        <strong aria-label={leva + ',' + stotinki + ' лева'}>{leva}<sup>.{stotinki}</sup> лв.</strong>
+      </div>
+      <div className="listing-tools">
+        <button type="button" disabled={p.stock < 1} onClick={() => add(p.id)}>
+          {p.stock < 1 ? 'Изчерпан' : '+ Количка'}
+        </button>
+        <Link to={'/compare?ids=' + p.id}>Сравни</Link>
+      </div>
     </article>
   )
 }

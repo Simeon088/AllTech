@@ -1,8 +1,8 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import ProtectedRoute from './components/ProtectedRoute'
 import Home from './pages/Home'
-import Login, { GoogleReturn } from './pages/Login'
+import Login from './pages/Login'
 import Register from './pages/Register'
 import PasswordRecovery from './pages/PasswordRecovery'
 import Profile from './pages/Profile'
@@ -13,20 +13,27 @@ import { Favorites, Compare } from './pages/Collections'
 import { AdminProducts, ProductEditor } from './pages/AdminProducts'
 import Checkout from './pages/Checkout'
 import Orders, { OrderDetails } from './pages/Orders'
+import StoreInfo from './pages/StoreInfo'
+
 
 export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
-        <Route path="/auth/return" element={<GoogleReturn />} />
+        <Route path="/auth/return" element={<Navigate to="/login" replace />} />
         <Route path="/forgot-password" element={<PasswordRecovery key="request" />} />
         <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/register/firebase" element={<Navigate to="/register" replace />} />
         <Route path="/catalog" element={<Catalog />} />
         <Route path="/product/:slug" element={<ProductPage />} />
         <Route path="/cart" element={<Cart />} />
+        {(['delivery', 'contacts', 'faq', 'about', 'terms', 'privacy'] as const).map(page =>
+          <Route key={page} path={page} element={<StoreInfo page={page} />} />
+        )}
+        <Route path="*" element={<StoreInfo />} />
         <Route path="/compare" element={<Compare />} />
         <Route element={<ProtectedRoute role="staff" />}>
           <Route path="/admin/products" element={<AdminProducts />} />

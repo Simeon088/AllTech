@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import './ProductPage.css'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
@@ -11,6 +12,8 @@ import ProductCard, {
   PRODUCT_CARD_SELECT,
   type ProductCardData,
 } from '../components/ProductCard'
+
+const SPEC_PREVIEW_ROWS = 6
 
 type Product = {
   id: number
@@ -61,9 +64,20 @@ function ProductView({ slug }: { slug: string }) {
   const uid = user?.id
 
   const [product, setProduct] = useState<Product | null>(null)
-  const [state, setState] = useState<'loading' | 'ok' | 'missing'>('loading')
+  const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'error'>('loading')
   const [qty, setQty] = useState(1)
   const [imgIdx, setImgIdx] = useState(0)
+  const [delivery, setDelivery] = useState<{ code: string; name: string; price: number }[]>([])
+  useEffect(() => {
+    const request = new AbortController()
+    supabase.from('shipping_methods').select('code,name,price').eq('is_active', true)
+      .order('price').abortSignal(request.signal).then(({ data }) => {
+        if (!request.signal.aborted && data) setDelivery(data)
+      })
+    return () => request.abort()
+  }, [])
+  const [specsExpanded, setSpecsExpanded] = useState(false)
+  const gallery = useRef<HTMLDialogElement>(null)
   const [reviews, setReviews] = useState<Review[]>([])
   const [stats, setStats] = useState<Stat[]>([])
   const [similar, setSimilar] = useState<ProductCardData[]>([])
@@ -83,9 +97,11 @@ function ProductView({ slug }: { slug: string }) {
       .eq('slug', slug)
       .eq('is_active', true)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (off) return
-        if (!data) {
+        if (error) {
+          setState('error')
+        } else if (!data) {
           setState('missing')
         } else {
           setProduct(data as unknown as Product)
@@ -138,8 +154,16 @@ function ProductView({ slug }: { slug: string }) {
       .order('sold_count', { ascending: false })
       .limit(4)
       .returns<ProductCardData[]>()
-      .then(({ data }) => {
-        if (!off) setSimilar(data ?? [])
+      .then(async ({ data }) => {
+        if (off) return
+        const related = data ?? []
+        if (related.length < 4) {
+          const extra = await supabase.from('products').select(PRODUCT_CARD_SELECT)
+            .eq('is_active', true).neq('category_id', catId).gt('stock', 0)
+            .order('sold_count', { ascending: false }).order('id')
+            .limit(4 - related.length).returns<ProductCardData[]>()
+          if (!off) setSimilar([...related, ...(extra.data ?? [])])
+        } else setSimilar(related)
       })
     return () => {
       off = true
@@ -174,6 +198,10 @@ function ProductView({ slug }: { slug: string }) {
   )
 
   if (state === 'loading') return <main className="wrap"><p className="empty">Зареждане...</p></main>
+  if (state === 'error') return <main className="wrap">
+    <p role="alert">Продуктът не можа да се зареди.</p>
+    <button className="btn2" onClick={() => { setState('loading'); setVersion(v => v + 1) }}>Опитай отново</button>
+  </main>
   if (state === 'missing' || !product) {
     return (
       <main className="wrap">
@@ -202,7 +230,7 @@ function ProductView({ slug }: { slug: string }) {
   ]
 
   return (
-    <main className="wrap">
+    <main className="wrap product-detail">
       <div className="crumb">
         <Link to="/">Начало</Link> / <Link to="/catalog">Каталог</Link>
         {p.categories && (
@@ -211,26 +239,26 @@ function ProductView({ slug }: { slug: string }) {
         / {p.name}
       </div>
 
-      <div className="pdp">
+      <header className="detail-title">
+        <div>{p.brands?.name} <span>· SKU {p.sku}</span></div>
+        <h1>{p.name}</h1>
+      </header>
+      <div className="detail-overview">
         <div className="gal">
           <div className="img pbig">
             {images[imgIdx] ? (
-              <img src={images[imgIdx].url} alt={p.name}
-                   style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+              <button className="detail-enlarge" aria-label="Увеличи снимката" onClick={() => gallery.current?.showModal()}>
+                <img src={images[imgIdx].url} alt={p.name} />
+                <span aria-hidden="true">⤢</span>
+              </button>
             ) : (
               <Placeholder />
             )}
           </div>
-          <button className={`fav${has(p.id) ? ' on' : ''}`} aria-label="Добави в любими"
-                  onClick={() => toggle(p.id)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 21s-8-5.5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 10c0 5.5-8 11-8 11z" />
-            </svg>
-          </button>
           {images.length > 1 && (
             <div className="thumbs">
               {images.map((im, n) => (
-                <button type="button" key={im.url} className={`img${n === imgIdx ? ' on' : ''}`}
+                <button type="button" key={im.url + n} aria-pressed={n === imgIdx} className={`img${n === imgIdx ? ' on' : ''}`}
                         onClick={() => setImgIdx(n)} aria-label={`Снимка ${n + 1}`}>
                   <img src={im.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                 </button>
@@ -239,15 +267,22 @@ function ProductView({ slug }: { slug: string }) {
           )}
         </div>
 
-        <div>
-          <div className="bn">{p.brands?.name}</div>
-          <h1>{p.name}</h1>
-          <div className="st">
-            {stars(p.avg_rating)}
-            <small>{p.reviews_count > 0 ? `${p.avg_rating} (${p.reviews_count} оценки)` : 'Още няма оценки'}</small>
+        <div className="detail-highlights">
+          <a className="detail-rating" href="#reviews">
+            <span aria-hidden="true">{stars(p.avg_rating)}</span>
+            {p.reviews_count ? `${p.avg_rating} от 5 · ${p.reviews_count} оценки` : 'Все още няма оценки'}
+          </a>
+          <div className="detail-shipping">
+            <h2>Доставка и получаване</h2>
+            {delivery.length > 0 && <ul>{delivery.map(method =>
+              <li key={method.code}><span>{method.name}</span><b>{money(method.price)}</b></li>)}</ul>}
+            <p>Избираш начин на доставка и виждаш крайната цена при поръчка.</p>
+            <Link to="/delivery">Доставка и плащане →</Link>
           </div>
-
-          <div className="pr" style={{ margin: '14px 0' }}>
+          {p.warranty_months > 0 && <p className="detail-warranty">Гаранция <strong>{p.warranty_months} месеца</strong></p>}
+        </div>
+        <aside className="detail-offer" aria-label="Цена и покупка">
+          <div className="pr">
             <b className="pp">{money(p.price)}</b>
             {p.old_price && (
               <>
@@ -269,33 +304,69 @@ function ProductView({ slug }: { slug: string }) {
 
           <div className="buy">
             <div className="qty">
-              <button aria-label="Намали" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
+              <button disabled={qty <= 1} aria-label="Намали" onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
               <b>{qty}</b>
-              <button aria-label="Увеличи" onClick={() => setQty((q) => Math.min(maxQty, q + 1))}>+</button>
+              <button disabled={qty >= maxQty || !p.stock} aria-label="Увеличи" onClick={() => setQty((q) => Math.min(maxQty, q + 1))}>+</button>
             </div>
             <button className="padd" disabled={p.stock < 1} onClick={() => add(p.id, qty)}>
               Добави в количката
             </button>
-            <button className="btn2" style={{ minHeight: 42 }} disabled={p.stock < 1}
+            <button className="btn2 detail-favorite" aria-pressed={has(p.id)} onClick={() => toggle(p.id)}>
+              <span aria-hidden="true">{has(p.id) ? '♥' : '♡'}</span> {has(p.id) ? 'В любими' : 'Добави в любими'}
+            </button>
+            <button className="detail-direct-buy" disabled={p.stock < 1}
                     onClick={() => { add(p.id, qty); navigate('/cart') }}>
               Купи сега
             </button>
           </div>
 
-          {p.description && <p style={{ margin: '14px 0', color: 'var(--muted)' }}>{p.description}</p>}
-
-          <table className="sp">
+        </aside>
+      </div>
+      <dialog ref={gallery} className="detail-dialog" aria-label={`Галерия: ${p.name}`}>
+        <button autoFocus onClick={() => gallery.current?.close()}>Затвори ✕</button>
+        {images[imgIdx] && <img src={images[imgIdx].url} alt={p.name} />}
+        {images.length > 1 && <div>
+          <button aria-label="Предишна снимка" onClick={() => setImgIdx((imgIdx + images.length - 1) % images.length)}>←</button>
+          {imgIdx + 1} / {images.length}
+          <button aria-label="Следваща снимка" onClick={() => setImgIdx((imgIdx + 1) % images.length)}>→</button>
+        </div>}
+      </dialog>
+      <nav className="detail-nav" aria-label="Раздели на продукта">
+        {p.description && <a href="#description">Описание</a>}
+        {similar.length > 0 && <a href="#recommended">Препоръчани</a>}
+        <a href="#specifications">Характеристики</a>
+        <a href="#reviews">Отзиви ({p.reviews_count})</a>
+      </nav>
+      {p.description && <section id="description" className="box detail-section">
+        <h2>Описание</h2><p>{p.description}</p>
+      </section>}
+      {similar.length > 0 && (
+        <section className="detail-section" id="recommended">
+          <h2>Препоръчани продукти</h2>
+          <div className="product-grid" style={{ marginTop: 14 }}>
+            {similar.map((s) => <ProductCard key={s.id} p={s} />)}
+          </div>
+        </section>
+      )}
+      <section id="specifications" className="box detail-section">
+          <h2>Пълни характеристики</h2>
+          <table id="product-specs" className={`detail-specs${rows.length > SPEC_PREVIEW_ROWS && !specsExpanded ? ' detail-specs-preview' : ''}`}>
             <tbody>
-              {rows.map(([k, v]) => (
-                <tr key={k}><td>{k}</td><td>{v}</td></tr>
+              {(specsExpanded ? rows : rows.slice(0, SPEC_PREVIEW_ROWS)).map(([k, v], i) => (
+                <tr key={i}><th scope="row">{k}</th><td>{v}</td></tr>
               ))}
             </tbody>
           </table>
-        </div>
-      </div>
+          {rows.length > SPEC_PREVIEW_ROWS && (
+            <button type="button" className="detail-specs-toggle" aria-controls="product-specs"
+                    aria-expanded={specsExpanded} onClick={() => setSpecsExpanded(open => !open)}>
+              {specsExpanded ? 'Виж по-малко' : 'Виж повече'}
+            </button>
+          )}
+      </section>
 
-      <section className="box" style={{ marginTop: 22 }}>
-        <h3>Оценки и отзиви</h3>
+      <section className="box detail-section" id="reviews">
+        <h2>Оценки и отзиви</h2>
         <div className="rv" style={{ marginTop: 16 }}>
           <div>
             <div className="big4">{p.reviews_count > 0 ? p.avg_rating : '–'}</div>
@@ -343,14 +414,6 @@ function ProductView({ slug }: { slug: string }) {
         </div>
       </section>
 
-      {similar.length > 0 && (
-        <section style={{ marginTop: 22 }}>
-          <h3>Подобни продукти</h3>
-          <div className="grid" style={{ marginTop: 14 }}>
-            {similar.map((s) => <ProductCard key={s.id} p={s} />)}
-          </div>
-        </section>
-      )}
     </main>
   )
 }

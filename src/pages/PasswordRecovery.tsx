@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
-import { supabase } from '../lib/supabase'
+import { confirmPasswordReset, sendPasswordResetEmail } from '@firebase/auth'
+import { firebaseAuth } from '../lib/firebase'
 
 export default function PasswordRecovery({ reset = false }: { reset?: boolean }) {
-  const { user, loading } = useAuth()
+  const code = new URLSearchParams(window.location.search).get('oobCode')
   const [message, setMessage] = useState('')
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -16,10 +16,8 @@ export default function PasswordRecovery({ reset = false }: { reset?: boolean })
     if (reset && values.get('password') !== values.get('repeat')) return setMessage('Двете пароли не съвпадат.')
     setBusy(true)
     try {
-      const { error } = reset
-        ? await supabase.auth.updateUser({ password: String(values.get('password')) })
-        : await supabase.auth.resetPasswordForEmail(String(values.get('email')).trim(), { redirectTo: window.location.origin + '/reset-password' })
-      if (error) throw error
+      if (reset && code) await confirmPasswordReset(firebaseAuth, code, String(values.get('password')))
+      else await sendPasswordResetEmail(firebaseAuth, String(values.get('email')).trim())
       setDone(true)
       setMessage(reset ? 'Новата парола е запазена.' : 'Ако има профил с този имейл, ще получиш връзка за нова парола.')
     } catch { setMessage('Заявката не успя. Опитай отново след малко.') }
@@ -28,7 +26,7 @@ export default function PasswordRecovery({ reset = false }: { reset?: boolean })
   return <main className="account-shell"><section className="account-card">
     <h1>{reset ? 'Нова парола' : 'Забравена парола'}</h1>
     <p className="account-intro">{reset ? 'Избери парола с поне 8 символа.' : 'Въведи имейла, с който си регистриран в AllTech.'}</p>
-    {reset && loading ? <p>Зареждане…</p> : reset && !user ? <Link className="more" to="/forgot-password">Поискай нова връзка за възстановяване</Link> :
+    {reset && !code ? <Link className="more" to="/forgot-password">Поискай нова връзка за възстановяване</Link> :
       !done && <form onSubmit={submit} noValidate>
         {reset ? <><label>Нова парола<input name="password" type="password" autoComplete="new-password" required minLength={8}/></label>
           <label>Повтори паролата<input name="repeat" type="password" autoComplete="new-password" required/></label></>
@@ -36,6 +34,6 @@ export default function PasswordRecovery({ reset = false }: { reset?: boolean })
         <button className="btn" disabled={busy}>{busy ? 'Изчакай…' : reset ? 'Запази паролата' : 'Изпрати връзка'}</button>
       </form>}
     {message && <p role="status">{message}</p>}
-    <p className="account-switch"><Link to={reset && done ? '/profile' : '/login'}>{reset && done ? 'Моят профил' : 'Към входа'}</Link></p>
+    <p className="account-switch"><Link to="/login">Към входа</Link></p>
   </section></main>
 }

@@ -1,0 +1,5 @@
+[db.seed]
+sql_paths = ["./catalog-december-2026.sql"]
+
+[functions.firebase-session]
+verify_jwt = false

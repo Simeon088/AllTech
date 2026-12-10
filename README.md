@@ -1,5 +1,13 @@
 # React + TypeScript + Vite
 
+## Локална база на AllTech
+
+В папката с `package.json` изпълни `supabase start` за локален Supabase с Docker.
+При първо стартиране CLI прилага миграциите в `supabase/migrations` и зарежда
+каталога от `supabase/catalog-december-2026.sql`. Първата миграция е за празна
+база. Съществуващият облачен проект вече има тези таблици. Преди бъдещ
+деплой сравни схемата и историята на миграциите с облачния проект.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

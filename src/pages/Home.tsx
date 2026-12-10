@@ -33,7 +33,7 @@ function Section({ title, to, load }: { title: string; to: string; load: () => P
       </div>
       {err && <p className="err">Грешка: {err}</p>}
       {items && items.length === 0 && <p className="empty">Няма продукти.</p>}
-      <div className="grid">{items?.map((p) => <ProductCard key={p.id} p={p} />)}</div>
+      <div className="product-grid">{items?.map((p) => <ProductCard key={p.id} p={p} />)}</div>
     </>
   )
 }

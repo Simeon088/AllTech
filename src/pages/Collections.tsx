@@ -22,7 +22,7 @@ export function Favorites() {
   return <main className="wrap"><h1>Любими продукти</h1>
     {favoriteError || (key && result?.key === key && result.failed) ? <p role="alert">Грешка при зареждане на любимите.</p>
       : loading || (key && result?.key !== key) ? <p>Зареждане…</p>
-      : products.length ? <div className="grid">{products.map(p => <ProductCard key={p.id} p={p} />)}</div>
+      : products.length ? <div className="product-grid">{products.map(p => <ProductCard key={p.id} p={p} />)}</div>
       : <p>Нямаш налични любими продукти. <Link className="more" to="/catalog">Към каталога</Link></p>}
   </main>
 }
