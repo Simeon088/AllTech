@@ -6,7 +6,7 @@ type Items = Record<number, number>
 type CartState = {
   items: Items
   count: number
-  add: (id: number, qty?: number) => void
+  add: (id: number, qty?: number, productName?: string) => void
   setQty: (id: number, qty: number) => void
   remove: (id: number) => void
   clear: () => void
@@ -46,9 +46,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [items])
 
-  const add = (id: number, qty = 1) => {
+  const add = (id: number, qty = 1, productName = 'Продуктът') => {
+    if (items[id] >= 99) return toast('В количката вече има 99 броя от този продукт.')
     setItems((prev) => ({ ...prev, [id]: Math.min((prev[id] ?? 0) + qty, 99) }))
-    toast('Добавено в количката')
+    toast({ productName })
   }
 
   const setQty = (id: number, qty: number) =>

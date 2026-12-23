@@ -1,3 +1,5 @@
+import { useCartProducts } from '../lib/useCartProducts'
+import Icon from './Icon'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, Outlet, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -9,20 +11,11 @@ import { money } from '../lib/format'
 type Category = { id: number; parent_id: number | null; name: string; slug: string }
 type Suggestion = { id: number; slug: string; name: string; price: number }
 
-const NAV_LINKS: [string, string][] = [
-  ['Компютри', 'kompyutri'],
-  ['Лаптопи', 'laptopi'],
-  ['Монитори', 'monitori'],
-  ['Видео карти', 'video-karti'],
-  ['Клавиатури', 'klaviaturi'],
-  ['Мишки', 'mishki'],
-  ['Слушалки', 'slushalki'],
-]
-
 export default function Layout() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { count: cartCount } = useCart()
+  const [preview, setPreview] = useState(false)
   const { count: favCount } = useFavorites()
 
   const [q, setQ] = useState('')
@@ -92,81 +85,68 @@ export default function Layout() {
 
   return (
     <div className="site-layout">
-      <div className="wrap hd">
+      <header className="masthead"><div className="wrap hd">
         <Link className="logo" to="/" aria-label="AllTech – начало">
           <img src="/alltech-logo.svg" alt="" width={254} height={90} />
         </Link>
 
-        <form className="sb" onSubmit={onSearch} role="search">
+        <form className="sb" onSubmit={onSearch} role="search" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setShowSug(false) }}>
           <input
             type="search"
-            placeholder="Търсете продукти, аксесоари и още..."
+            placeholder="Търси в каталога"
             autoComplete="off"
             aria-label="Търсене"
             value={q}
             onChange={(e) => { setQ(e.target.value); setShowSug(true) }}
             onFocus={() => setShowSug(true)}
-            onBlur={() => setTimeout(() => setShowSug(false), 150)}
+            onKeyDown={e => { if (e.key === 'Escape') setShowSug(false) }}
           />
           <button aria-label="Търси">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                 strokeWidth="2.4" strokeLinecap="round">
-              <circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" />
-            </svg>
+            <Icon name="search" />
           </button>
           <div className={`sug${showSug && visibleSugs.length ? ' on' : ''}`}>
             {visibleSugs.map((s) => (
-              <Link key={s.id} to={`/product/${s.slug}`}>
+              <Link onClick={() => setShowSug(false)} key={s.id} to={`/product/${s.slug}`}>
                 <span>{s.name}</span><b>{money(s.price)}</b>
               </Link>
             ))}
           </div>
         </form>
 
-        <div className="phone">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0a66d8" strokeWidth="2">
-            <path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" />
-          </svg>
-          0899226342
-        </div>
+        <a className="phone" aria-label="Телефон 0899 226 342" href="tel:0899226342">
+          <Icon name="phone" />
+          <span>0899 226 342</span>
+        </a>
 
         <Link className="ib opt" to="/favorites" aria-label="Любими">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M12 21s-8-5.5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 10c0 5.5-8 11-8 11z" />
-          </svg>
+          <Icon name="favorites" />
           {user && <em className="bd" style={{ fontStyle: 'normal' }}>{favCount}</em>}
         </Link>
 
         <Link className="ib" to={user ? '/profile' : '/login'} aria-label="Профил">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="12" cy="8" r="4" /><path d="M4 21c1-5 15-5 16 0" />
-          </svg>
+          <Icon name="user" />
         </Link>
 
+        <div className="cart-hover"
+          onMouseEnter={() => setPreview(true)} onMouseLeave={() => setPreview(false)}
+          onFocus={() => setPreview(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setPreview(false) }}
+          onKeyDown={e => { if (e.key === 'Escape') setPreview(false) }} onClick={() => setPreview(false)}>
         <Link className="ib" to="/cart" aria-label="Количка">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M3 4h3l2.5 12h10l2-8H7" /><circle cx="9" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" />
-          </svg>
-          <em className="bd r" style={{ fontStyle: 'normal' }}>{cartCount}</em>
+          <Icon name="cart" />
+          <em key={cartCount} className="bd r" style={{ fontStyle: 'normal' }}>{cartCount}</em>
         </Link>
-      </div>
+        {preview && <CartPreview />}
+        </div>
+      </div></header>
 
-      <header className="nav" ref={navRef}>
+      <nav className="nav" aria-label="Основна навигация" ref={navRef}>
         <div className="wrap nv">
           <button className="cats" aria-expanded={panelOpen} aria-controls="catpanel"
                   onClick={() => setPanelOpen((o) => !o)}>
-            Всички категории
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 6l5 5 5-5z" /></svg>
+            <Icon name="menu" /> Всички категории
           </button>
-          <Link className="pill" to="/catalog?promo=1">
-            <svg viewBox="0 0 24 24" fill="#fff">
-              <path d="M12 2c1 4 6 6 6 12a6 6 0 01-12 0c0-3 2-4 3-6 1 1 1 2 2 2 1-2 1-5 1-8z" />
-            </svg>
-            Промоции
-          </Link>
-          {NAV_LINKS.map(([label, slug]) => (
-            <Link key={slug} to={`/catalog?category=${slug}`}>{label}</Link>
-          ))}
+          <Link className="catalog-link" to="/catalog">Каталог</Link>
+          <Link className="promo-link" to="/catalog?promo=1">Промоции</Link>
         </div>
 
         <div className={`cp2${panelOpen ? ' on' : ''}`} id="catpanel" onClick={() => setPanelOpen(false)}>
@@ -182,7 +162,8 @@ export default function Layout() {
             ))}
           </div>
         </div>
-      </header>
+        <div id="cart-notice-slot" role="status" aria-atomic="true" />
+      </nav>
 
       <div className="site-content"><Outlet /></div>
 
@@ -193,7 +174,7 @@ export default function Layout() {
               <Link className="logo" to="/" aria-label="AllTech – начало">
                 <img src="/alltech-logo.svg" alt="" width={254} height={90} />
               </Link>
-              <p style={{ fontSize: 14, maxWidth: '34ch', opacity: 0.85 }}>
+              <p style={{ fontSize: 14, maxWidth: '34ch', color: 'var(--muted)' }}>
                 Компютри, компоненти и периферия на едно място.
               </p>
             </div>
@@ -206,4 +187,24 @@ export default function Layout() {
       </footer>
     </div>
   )
+}
+
+function CartPreview() {
+  const { rows, subtotal, loading, error } = useCartProducts()
+  return <aside className="cart-preview" aria-label="Преглед на количката">
+    <strong>Моята количка</strong>
+    {loading ? <p>Зареждане…</p> : error ? <p>Грешка при зареждане.</p> : !rows.length ? <p>Количката е празна.</p> : <>
+      {rows.slice(0, 3).map(({ id, quantity, product: p }) => {
+        if (!p) return <p key={id}>Недостъпен продукт</p>
+        const image = p.product_images.find(i => i.is_main) ?? p.product_images[0]
+        return <Link key={id} to={'/product/' + p.slug}>
+          {image && <img src={image.url} alt="" />}
+          <span>{p.name}<br/>{quantity} × {money(p.price)}</span>
+        </Link>
+      })}
+      {rows.length > 3 && <small>Още {rows.length - 3} продукта</small>}
+      <strong>Общо {money(subtotal)}</strong>
+      <Link to="/cart" className="btn">Към количката</Link>
+    </>}
+  </aside>
 }

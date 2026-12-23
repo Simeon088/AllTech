@@ -64,8 +64,6 @@ function FavoritesSession({ children, uid }: { children: ReactNode; uid?: string
     if (saveError) {
       change(productId, had)
       toast('Възникна грешка, опитай пак')
-    } else {
-      toast(had ? 'Премахнато от любими' : 'Добавено в любими')
     }
   }
 
