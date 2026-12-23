@@ -1,3 +1,4 @@
+import { searchMatches, SEARCH_COLUMNS, type SearchFields } from '../lib/search'
 import { categoryFields, filterCatalog, type IndexRow } from '../lib/catalogFilters'
 import Skeleton from '../components/Skeleton'
 import './Catalog.css'
@@ -123,7 +124,7 @@ function CatalogView({ retry }: { retry: () => void }) {
   const [cats, setCats] = useState<Category[] | null>(null)
   const [categoryError, setCategoryError] = useState(false)
   const [brands, setBrands] = useState<Brand[]>([])
-  const [index, setIndex] = useState<{ key: string; rows: IndexRow[]; failed: boolean }>()
+  const [index, setIndex] = useState<{ key: string; rows: IndexRow[]; failed: boolean; approximate?: boolean }>()
   const [result, setResult] = useState<{ key: string; items: ProductCardData[]; failed: boolean }>()
 
   useEffect(() => {
@@ -155,19 +156,18 @@ function CatalogView({ retry }: { retry: () => void }) {
     const { signal } = controller
     // Keep the index small. Only fetch images and full cards for the visible page.
     async function loadIndex() {
-      const rows: IndexRow[] = []
-      const columns = 'id,brand_id,price,old_price,stock,avg_rating'
+      const rows: (IndexRow & Partial<SearchFields>)[] = []
+      const term = f.q.trim()
+      const columns = 'id,brand_id,price,old_price,stock,avg_rating' + (term ? ',' + SEARCH_COLUMNS : '')
       const withSpecs = categoryFields(f.category).length > 0
-      const term = f.q.trim().replace(/[%,()]/g, ' ')
       const sort = SORTS[f.sort] ?? SORTS.popular
       while (!signal.aborted && catIds?.length !== 0) {
         let query = supabase.from('products')
           .select(withSpecs ? columns + ',product_specs(name,value)' : columns)
           .eq('is_active', true)
-        if (term) query = query.or(`name.ilike.%${term}%,model.ilike.%${term}%,sku.ilike.%${term}%`)
         if (catIds) query = query.in('category_id', catIds)
         const { data, error } = await query.order(sort.col, { ascending: sort.asc })
-          .order('id').range(rows.length, rows.length + 249).abortSignal(signal).returns<IndexRow[]>()
+          .order('id').range(rows.length, rows.length + 249).abortSignal(signal).returns<typeof rows>()
         if (signal.aborted) return
         if (error) {
           setIndex({ key: indexKey, rows: [], failed: true })
@@ -176,7 +176,11 @@ function CatalogView({ retry }: { retry: () => void }) {
         rows.push(...data)
         if (data.length < 250) break
       }
-      if (!signal.aborted) setIndex({ key: indexKey, rows, failed: false })
+      if (signal.aborted) return
+      const found = term
+        ? searchMatches(rows.filter((row): row is IndexRow & SearchFields => !!row.name), term)
+        : { matches: rows, approximate: false }
+      setIndex({ key: indexKey, rows: found.matches, failed: false, approximate: found.approximate })
     }
     void loadIndex()
     return () => controller.abort()
@@ -321,6 +325,8 @@ function CatalogView({ retry }: { retry: () => void }) {
         {currentCat && <> / {currentCat.name}</>}
       </div>
       <h2 style={{ margin: '0 0 6px' }}>{title}</h2>
+
+      {current?.approximate && <p className="muted" role="status">Няма точно съвпадение. Показваме близки резултати.</p>}
 
       <div className="layout">
         {mobile ? <dialog className="filter-drawer" ref={drawer} aria-label="Филтри">

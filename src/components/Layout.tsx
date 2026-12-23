@@ -1,7 +1,8 @@
+import SearchBar from './SearchBar'
 import { useCartProducts } from '../lib/useCartProducts'
 import Icon from './Icon'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
@@ -9,18 +10,15 @@ import { useFavorites } from '../context/FavoritesContext'
 import { money } from '../lib/format'
 
 type Category = { id: number; parent_id: number | null; name: string; slug: string }
-type Suggestion = { id: number; slug: string; name: string; price: number }
 
 export default function Layout() {
-  const navigate = useNavigate()
+  const location = useLocation()
+  const initial = location.pathname === '/catalog' ? new URLSearchParams(location.search).get('q') ?? '' : ''
   const { user } = useAuth()
   const { count: cartCount } = useCart()
   const [preview, setPreview] = useState(false)
   const { count: favCount } = useFavorites()
 
-  const [q, setQ] = useState('')
-  const [sugs, setSugs] = useState<Suggestion[]>([])
-  const [showSug, setShowSug] = useState(false)
   const [cats, setCats] = useState<Category[]>([])
   const [panelOpen, setPanelOpen] = useState(false)
   const navRef = useRef<HTMLElement>(null)
@@ -34,22 +32,6 @@ export default function Layout() {
       .order('sort_order')
       .then(({ data }) => setCats((data ?? []) as Category[]))
   }, [])
-
-  // предложения при писане
-  useEffect(() => {
-    const term = q.trim()
-    if (term.length < 2) return
-    const t = window.setTimeout(() => {
-      supabase
-        .from('products')
-        .select('id, slug, name, price')
-        .eq('is_active', true)
-        .ilike('name', `%${term}%`)
-        .limit(5)
-        .then(({ data }) => setSugs((data ?? []) as Suggestion[]))
-    }, 250)
-    return () => window.clearTimeout(t)
-  }, [q])
 
   // затваряне на менюто при клик извън него или Escape
   useEffect(() => {
@@ -75,14 +57,6 @@ export default function Layout() {
     [cats]
   )
 
-  const visibleSugs = q.trim().length >= 2 ? sugs : []
-
-  function onSearch(e: FormEvent) {
-    e.preventDefault()
-    setShowSug(false)
-    navigate(`/catalog?q=${encodeURIComponent(q.trim())}`)
-  }
-
   return (
     <div className="site-layout">
       <header className="masthead"><div className="wrap hd">
@@ -90,28 +64,7 @@ export default function Layout() {
           <img src="/alltech-logo.svg" alt="" width={254} height={90} />
         </Link>
 
-        <form className="sb" onSubmit={onSearch} role="search" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setShowSug(false) }}>
-          <input
-            type="search"
-            placeholder="Търси в каталога"
-            autoComplete="off"
-            aria-label="Търсене"
-            value={q}
-            onChange={(e) => { setQ(e.target.value); setShowSug(true) }}
-            onFocus={() => setShowSug(true)}
-            onKeyDown={e => { if (e.key === 'Escape') setShowSug(false) }}
-          />
-          <button aria-label="Търси">
-            <Icon name="search" />
-          </button>
-          <div className={`sug${showSug && visibleSugs.length ? ' on' : ''}`}>
-            {visibleSugs.map((s) => (
-              <Link onClick={() => setShowSug(false)} key={s.id} to={`/product/${s.slug}`}>
-                <span>{s.name}</span><b>{money(s.price)}</b>
-              </Link>
-            ))}
-          </div>
-        </form>
+        <SearchBar key={[user?.id, location.pathname, initial].join(':')} categories={cats} uid={user?.id} initial={initial} />
 
         <a className="phone" aria-label="Телефон 0899 226 342" href="tel:0899226342">
           <Icon name="phone" />
