@@ -1,3 +1,4 @@
+import { categoryFields, filterCatalog, type IndexRow } from '../lib/catalogFilters'
 import Skeleton from '../components/Skeleton'
 import './Catalog.css'
 import Icon from '../components/Icon'
@@ -48,7 +49,6 @@ function parseFilters(p: URLSearchParams): Filters {
   }
 }
 
-const num = (s: string) => (s !== '' && Number.isFinite(Number(s)) ? Number(s) : null)
 
 export default function Catalog() {
   const [attempt, setAttempt] = useState(0)
@@ -123,7 +123,8 @@ function CatalogView({ retry }: { retry: () => void }) {
   const [cats, setCats] = useState<Category[] | null>(null)
   const [categoryError, setCategoryError] = useState(false)
   const [brands, setBrands] = useState<Brand[]>([])
-  const [result, setResult] = useState<{ filters: Filters; items: ProductCardData[]; total: number; failed: boolean } | null>(null)
+  const [index, setIndex] = useState<{ key: string; rows: IndexRow[]; failed: boolean }>()
+  const [result, setResult] = useState<{ key: string; items: ProductCardData[]; failed: boolean }>()
 
   useEffect(() => {
     supabase.from('categories').select('id, parent_id, name, slug')
@@ -147,47 +148,64 @@ function CatalogView({ retry }: { retry: () => void }) {
     return [c.id, ...cats.filter((x) => x.parent_id === c.id).map((x) => x.id)]
   }, [cats, f.category])
 
+  const indexKey = JSON.stringify([f.category, catIds, f.q, f.sort])
   useEffect(() => {
     if (f.category && !catIds) return
-    if (catIds?.length === 0) return
-    let cancelled = false
-
-    let query = supabase
-      .from('products')
-      .select(PRODUCT_CARD_SELECT, { count: 'exact' })
-      .eq('is_active', true)
-
-    const term = f.q.trim().replace(/[%,()]/g, ' ')
-    if (term) query = query.or(`name.ilike.%${term}%,model.ilike.%${term}%,sku.ilike.%${term}%`)
-    if (catIds) query = query.in('category_id', catIds)
-    if (f.promo) query = query.not('old_price', 'is', null)
-    if (f.brands.length) query = query.in('brand_id', f.brands)
-    const min = num(f.min)
-    const max = num(f.max)
-    if (min !== null) query = query.gte('price', min)
-    if (max !== null) query = query.lte('price', max)
-    if (f.stock) query = query.gt('stock', 0)
-    if (f.rating) query = query.gte('avg_rating', f.rating)
-
-    const s = SORTS[f.sort] ?? SORTS.popular
-    query
-      .order(s.col, { ascending: s.asc })
-      .order('id')
-      .range((f.page - 1) * PAGE, f.page * PAGE - 1)
-      .returns<ProductCardData[]>()
-      .then(({ data, error, count }) => {
-        if (cancelled) return
-        setResult({ filters: f, items: data ?? [], total: count ?? 0, failed: Boolean(error) })
-      })
-
-    return () => {
-      cancelled = true
+    const controller = new AbortController()
+    const { signal } = controller
+    // Keep the index small. Only fetch images and full cards for the visible page.
+    async function loadIndex() {
+      const rows: IndexRow[] = []
+      const columns = 'id,brand_id,price,old_price,stock,avg_rating'
+      const withSpecs = categoryFields(f.category).length > 0
+      const term = f.q.trim().replace(/[%,()]/g, ' ')
+      const sort = SORTS[f.sort] ?? SORTS.popular
+      while (!signal.aborted && catIds?.length !== 0) {
+        let query = supabase.from('products')
+          .select(withSpecs ? columns + ',product_specs(name,value)' : columns)
+          .eq('is_active', true)
+        if (term) query = query.or(`name.ilike.%${term}%,model.ilike.%${term}%,sku.ilike.%${term}%`)
+        if (catIds) query = query.in('category_id', catIds)
+        const { data, error } = await query.order(sort.col, { ascending: sort.asc })
+          .order('id').range(rows.length, rows.length + 249).abortSignal(signal).returns<IndexRow[]>()
+        if (signal.aborted) return
+        if (error) {
+          setIndex({ key: indexKey, rows: [], failed: true })
+          return
+        }
+        rows.push(...data)
+        if (data.length < 250) break
+      }
+      if (!signal.aborted) setIndex({ key: indexKey, rows, failed: false })
     }
-  }, [f, catIds])
+    void loadIndex()
+    return () => controller.abort()
+  }, [catIds, f.category, f.q, f.sort, indexKey])
+
+  const current = index?.key === indexKey ? index : null
+  const facets = useMemo(() => filterCatalog(current?.rows ?? [], params), [current, params])
+  const pageKey = facets.ids.slice((f.page - 1) * PAGE, f.page * PAGE).join(',')
+  useEffect(() => {
+    if (!pageKey) return
+    const controller = new AbortController()
+    const ids = pageKey.split(',').map(Number)
+    supabase.from('products').select(PRODUCT_CARD_SELECT).eq('is_active', true).in('id', ids)
+      .abortSignal(controller.signal).returns<ProductCardData[]>()
+      .then(({ data, error }) => {
+        if (controller.signal.aborted) return
+        const byId = new Map(data?.map(p => [p.id, p]))
+        const items = ids.flatMap(id => byId.get(id) ?? [])
+        setResult({ key: pageKey, items, failed: Boolean(error) })
+      })
+    return () => controller.abort()
+  }, [pageKey])
 
   // промяна на филтри; връща на страница 1, освен ако не сменяме страницата
   function update(changes: Record<string, string | string[] | null>) {
     const next = new URLSearchParams(params)
+    if ('category' in changes) {
+      for (const key of [...next.keys()]) if (key.startsWith('spec.')) next.delete(key)
+    }
     for (const [k, v] of Object.entries(changes)) {
       next.delete(k)
       if (Array.isArray(v)) v.forEach((x) => next.append(k, x))
@@ -197,11 +215,11 @@ function CatalogView({ retry }: { retry: () => void }) {
     setParams(next)
   }
 
-  function toggleBrand(id: number) {
-    const set = new Set(f.brands)
-    if (set.has(id)) set.delete(id)
-    else set.add(id)
-    update({ brand: [...set].map(String) })
+  function toggle(key: string, value: string) {
+    const values = new Set(params.getAll(key))
+    if (values.has(value)) values.delete(value)
+    else values.add(value)
+    update({ [key]: [...values] })
   }
 
   function applyPrice(e: FormEvent<HTMLFormElement>) {
@@ -214,13 +232,16 @@ function CatalogView({ retry }: { retry: () => void }) {
     setParams(f.q ? new URLSearchParams({ q: f.q }) : new URLSearchParams())
   }
 
-  const current = result?.filters === f ? result : null
-  const items = catIds?.length === 0 ? [] : current?.items ?? null
-  const total = current?.total ?? 0
-  const err = current?.failed || (categoryError && f.category)
+  const cards = result?.key === pageKey ? result : null
+  const items = !current ? null : !pageKey ? [] : cards?.items ?? null
+  const total = facets.ids.length
+  const err = current?.failed || cards?.failed || (categoryError && f.category)
+  const activeSpecs = facets.groups.flatMap(group => [...group.selected].map(value => ({
+    key: group.key, title: group.title, value,
+  })))
   const pages = Math.max(1, Math.ceil(total / PAGE))
   const empty = !err && items?.length === 0
-  const onlyPromo = f.promo && !f.q && !f.category && !f.brands.length && !f.min && !f.max && !f.stock && !f.rating
+  const onlyPromo = !activeSpecs.length && f.promo && !f.q && !f.category && !f.brands.length && !f.min && !f.max && !f.stock && !f.rating
   const title = f.q
     ? `Резултати за „${f.q}“`
     : f.promo
@@ -235,37 +256,56 @@ function CatalogView({ retry }: { retry: () => void }) {
 
       <h5>Производител</h5>
       <div className="brand-options">
-      {brands.map((b) => (
-        <label key={b.id}>
-          <input type="checkbox" checked={f.brands.includes(b.id)} onChange={() => toggleBrand(b.id)} />
-          {b.name}
-        </label>
-      ))}
+        {brands.filter(b => facets.brands.has(String(b.id)) || f.brands.includes(b.id)).map(b => {
+          const checked = f.brands.includes(b.id)
+          const count = facets.count('brand', String(b.id))
+          return <label key={b.id}>
+            <input type="checkbox" checked={checked} disabled={!checked && !count} onChange={() => toggle('brand', String(b.id))} />
+            {b.name}<span className="option-count">{count}</span>
+          </label>
+        })}
+        {current && !facets.brands.size && !f.brands.length && <span className="muted">Няма марки</span>}
       </div>
 
       <h5>Цена (€)</h5>
       <form onSubmit={applyPrice} key={`${f.min}-${f.max}`}
             style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <input className="fi" aria-label="Минимална цена" name="min" type="number" min="0" placeholder="от" defaultValue={f.min} />
-        <input className="fi" aria-label="Максимална цена" name="max" type="number" min="0" placeholder="до" defaultValue={f.max} />
+        <input className="fi" aria-label="Минимална цена" name="min" type="number" min="0" step="0.01" placeholder="от" defaultValue={f.min} />
+        <input className="fi" aria-label="Максимална цена" name="max" type="number" min="0" step="0.01" placeholder="до" defaultValue={f.max} />
         <button className="btn2">ОК</button>
       </form>
 
+      {facets.groups.map(group => (
+        <details className="spec-filter" key={group.key} open>
+          <summary>{group.title}<Icon name="next" /></summary>
+          <div className="brand-options" role="group" aria-label={group.title}>
+            {group.options.map(value => {
+              const checked = group.selected.has(value)
+              const count = facets.count(group.key, value)
+              return <label key={value}>
+                <input type="checkbox" checked={checked} disabled={!checked && !count} onChange={() => toggle(group.key, value)} />
+                <span>{value}</span><span className="option-count">{count}</span>
+              </label>
+            })}
+          </div>
+        </details>
+      ))}
+
       <h5>Рейтинг</h5>
       <select aria-label="Рейтинг" value={f.rating} onChange={(e) => update({ rating: e.target.value === '0' ? null : e.target.value })}>
-        <option value="0">Всички</option>
-        <option value="4">4 звезди и нагоре</option>
-        <option value="3">3 звезди и нагоре</option>
+        <option value="0">Всички ({facets.count('rating', '0')})</option>
+        <option value="4">4+ звезди ({facets.count('rating', '4')})</option>
+        <option value="3">3+ звезди ({facets.count('rating', '3')})</option>
       </select>
 
       <h5>Други</h5>
       <label>
         <input type="checkbox" checked={f.stock} onChange={(e) => update({ stock: e.target.checked ? '1' : null })} />
-        Само налични
+        Само налични <span className="option-count">{facets.count('stock')}</span>
       </label>
       <label>
         <input type="checkbox" checked={f.promo} onChange={(e) => update({ promo: e.target.checked ? '1' : null })} />
-        Само промоции
+        Само промоции <span className="option-count">{facets.count('promo')}</span>
       </label>
 
       <button className="btn2" style={{ marginTop: 14, width: '100%' }} onClick={clearFilters}>
@@ -288,7 +328,7 @@ function CatalogView({ retry }: { retry: () => void }) {
             <button aria-label="Затвори" onClick={() => drawer.current?.close()}><Icon name="close" /></button>
           </div>
           {filters}
-          <button className="btn w" onClick={() => drawer.current?.close()}>Виж резултатите</button>
+          <button className="btn w show-matches" onClick={() => drawer.current?.close()}>Виж резултатите ({total})</button>
         </dialog> : filters}
 
         <section>
@@ -304,7 +344,13 @@ function CatalogView({ retry }: { retry: () => void }) {
             </>}
           </div>}
 
-          {current?.failed && <p className="err" role="alert">Продуктите не се заредиха. <button onClick={retry}>Опитай отново</button></p>}
+          {activeSpecs.length > 0 && <div className="spec-selection">
+            {activeSpecs.map(({ key, title, value }) =>
+              <button key={key + value} onClick={() => toggle(key, value)} aria-label={`Премахни ${title}: ${value}`}>
+                {title} · {value}<Icon name="close" />
+              </button>)}
+          </div>}
+          {(current?.failed || cards?.failed) && <p className="err" role="alert">Продуктите не се заредиха. <button onClick={retry}>Опитай отново</button></p>}
           {items === null && !err && <Skeleton />}
           {empty && <div className="box catalog-empty" role="status">
             <Icon name={onlyPromo ? 'products' : 'search'} />
