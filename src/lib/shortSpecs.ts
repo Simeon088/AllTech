@@ -13,6 +13,7 @@ export function shortSpecs(specs: ProductCardData['product_specs']) {
     if (spec === cpu) value = value.replace(/^Intel Core (?=i\d)/, '').replace(/^(Intel |AMD )/, '')
     if (spec === disk) value = value.match(/\d+(?:[.,]\d+)? [GT]B SSD/i)?.[0] ?? value
     if (/dpi/i.test(spec.name) && /^\d+$/.test(value)) value += ' DPI'
+    if (/^(Ядра|Нишки|Модули)$/.test(spec.name) && /^\d+$/.test(value)) value += ' ' + spec.name.toLowerCase()
     if (value && value.length <= 24 && !values.includes(value)) values.push(value)
     if (values.length === 3) break
   }

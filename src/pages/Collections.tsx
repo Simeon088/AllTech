@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import ProductCard, { PRODUCT_CARD_SELECT, type ProductCardData } from '../components/ProductCard'
 import { useFavorites } from '../context/FavoritesContext'
 import { supabase } from '../lib/supabase'
-import { money } from '../lib/format'
+import { money, warrantyLabel } from '../lib/format'
 
 export function Favorites() {
   const { ids, loading, error: favoriteError } = useFavorites()
@@ -54,10 +54,11 @@ export function Compare() {
   const choose = (ids: number[]) => setParams(ids.length ? {ids: ids.join(',')} : {})
   const rows: [string, (p: Comparable) => string][] = [
     ['Цена', p => money(p.price)], ['Производител', p => p.brands?.name ?? '—'],
-    ['Наличност', p => p.stock + ' бр.'], ['Гаранция', p => p.warranty_months + ' месеца'],
+    ['Наличност', p => p.stock + ' бр.'], ['Гаранция', warrantyLabel],
     ['Оценка', p => p.reviews_count ? String(p.avg_rating) + ' / 5' : '—'],
   ]
   for (const name of new Set(products.flatMap(p => p.product_specs.map(s => s.name)))) {
+    if (name === 'Гаранция') continue
     rows.push([name, p => p.product_specs.filter(s => s.name === name).map(s => s.value).join(', ') || '—'])
   }
   return <main className="wrap"><h1>Сравнение на продукти</h1>
