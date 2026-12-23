@@ -1,15 +1,14 @@
 import SearchBar from './SearchBar'
+import StoreNavigation, { type Category } from './StoreNavigation'
 import { useCartProducts } from '../lib/useCartProducts'
 import Icon from './Icon'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { money } from '../lib/format'
-
-type Category = { id: number; parent_id: number | null; name: string; slug: string }
 
 export default function Layout() {
   const location = useLocation()
@@ -20,8 +19,6 @@ export default function Layout() {
   const { count: favCount } = useFavorites()
 
   const [cats, setCats] = useState<Category[]>([])
-  const [panelOpen, setPanelOpen] = useState(false)
-  const navRef = useRef<HTMLElement>(null)
 
   // категории за менюто
   useEffect(() => {
@@ -32,30 +29,6 @@ export default function Layout() {
       .order('sort_order')
       .then(({ data }) => setCats((data ?? []) as Category[]))
   }, [])
-
-  // затваряне на менюто при клик извън него или Escape
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      if (navRef.current && !navRef.current.contains(e.target as Node)) setPanelOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPanelOpen(false)
-    }
-    document.addEventListener('click', onClick)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('click', onClick)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [])
-
-  const groups = useMemo(
-    () =>
-      cats
-        .filter((c) => c.parent_id === null)
-        .map((p) => ({ parent: p, children: cats.filter((c) => c.parent_id === p.id) })),
-    [cats]
-  )
 
   return (
     <div className="site-layout">
@@ -92,36 +65,7 @@ export default function Layout() {
         </div>
       </div></header>
 
-      <nav className="nav" aria-label="Основна навигация" ref={navRef}>
-        <div className="wrap nv">
-          <button className="cats" aria-expanded={panelOpen} aria-controls="catpanel"
-                  onClick={() => setPanelOpen((o) => !o)}>
-            <Icon name="menu" /> <span><span className="nav-full">Всички </span>категории</span>
-          </button>
-          <Link className="catalog-link" to="/catalog" onClick={() => setPanelOpen(false)}>Каталог</Link>
-          <Link className="promo-link" to="/catalog?promo=1" onClick={() => setPanelOpen(false)}>Промоции</Link>
-          <Link className="builder-link" to="/configurator" onClick={() => setPanelOpen(false)}
-            aria-current={location.pathname === '/configurator' ? 'page' : undefined}>
-            <Icon name="cpu" /><span><span className="nav-full">PC </span>конфигуратор</span>
-          </Link>
-        </div>
-
-        <div className={`cp2${panelOpen ? ' on' : ''}`} id="catpanel" onClick={() => setPanelOpen(false)}>
-          <div className="cpg">
-            <Link className="all-products" to="/catalog">Всички продукти</Link>
-            {groups.map(({ parent, children }) => (
-              <div key={parent.id}>
-                <h4>{parent.name}</h4>
-                <Link className="s" to={`/catalog?category=${parent.slug}`}>Всички в „{parent.name}“</Link>
-                {children.map((c) => (
-                  <Link key={c.id} className="s" to={`/catalog?category=${c.slug}`}>{c.name}</Link>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-        <div id="cart-notice-slot" role="status" aria-atomic="true" />
-      </nav>
+      <StoreNavigation categories={cats} />
 
       <div className="site-content"><Outlet /></div>
 

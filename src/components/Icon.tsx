@@ -1,4 +1,9 @@
 const icons = {
+  tag: 'M3 4a1 1 0 0 1 1-1h8l9 9a1.4 1.4 0 0 1 0 2l-7 7a1.4 1.4 0 0 1-2 0L3 12z M9 7.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
+  sparkles: 'M10 4l2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4z M19 2v6m-3-3h6',
+  truck: 'M3 17H2V5h13v12H9m6-9h4l3 5v4h-1m-6-4h7 M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0m12 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  headset: 'M3 14v-3a9 9 0 1 1 18 0v5a5 5 0 0 1-5 5h-4 M3 11h4v7H5a2 2 0 0 1-2-2z M21 11h-4v7h3',
+  down: 'm6 9 6 6 6-6',
   cpu: 'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
   board: 'M4 3h16v18H4z M7 6h5v5H7z M15 6v5m2-5v5M7 15h10m-10 3h6',
   ram: 'M2 6h20v11H2z M6 10v3m4-3v3m4-3v3m4-3v3M5 17v2m4-2v2m6-2v2m4-2v2',

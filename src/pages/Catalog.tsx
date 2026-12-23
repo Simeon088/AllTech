@@ -250,7 +250,7 @@ function CatalogView({ retry }: { retry: () => void }) {
     ? `Резултати за „${f.q}“`
     : f.promo
       ? 'Промоции'
-      : currentCat?.name ?? 'Всички продукти'
+      : currentCat?.name ?? (f.sort === 'new' ? 'Нови продукти' : 'Всички продукти')
 
   const filters = (
     <aside className="flt">
