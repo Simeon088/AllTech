@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import Skeleton from '../components/Skeleton'
+import './Catalog.css'
+import Icon from '../components/Icon'
+import { useEffect, useRef, useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import ProductCard, { PRODUCT_CARD_SELECT, type ProductCardData } from '../components/ProductCard'
@@ -52,7 +55,68 @@ export default function Catalog() {
   return <CatalogView key={attempt} retry={() => setAttempt(n => n + 1)} />
 }
 
+function CategoryFilter({ cats, value, choose }: {
+  cats: Category[]
+  value: string
+  choose: (slug: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const term = search.trim().toLowerCase()
+  const options = cats.filter(c => c.parent_id === null).flatMap(parent => {
+    const children = cats.filter(c => c.parent_id === parent.id)
+    if (parent.name.toLowerCase().includes(term)) return [parent, ...children]
+    return children.filter(c => c.name.toLowerCase().includes(term))
+  })
+
+  function close() {
+    setOpen(false)
+    setSearch('')
+    trigger.current?.focus({ preventScroll: true })
+  }
+
+  return <div className="category-filter"
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) { setOpen(false); setSearch('') } }}
+    onKeyDown={e => {
+      if (open && e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+      }
+    }}>
+    <button className="category-trigger" ref={trigger} aria-expanded={open} aria-controls="category-options"
+      aria-labelledby="category-title category-current" onClick={() => open ? close() : setOpen(true)}>
+      <span id="category-current">{cats.find(c => c.slug === value)?.name ?? 'Всички категории'}</span>
+      <Icon name="next" />
+    </button>
+    <div id="category-options" hidden={!open}>
+      {open && <>
+        <input className="fi" type="search" placeholder="Търси категория" aria-label="Търси категория"
+          value={search} onChange={e => setSearch(e.target.value)} />
+        <div className="category-list" role="group" aria-labelledby="category-title">
+          {[...(!term ? [{ slug: '', name: 'Всички категории', parent_id: null }] : []), ...options].map(c =>
+            <button key={c.slug} aria-pressed={value === c.slug} className={c.parent_id !== null && !term ? 'subcategory' : ''}
+              onClick={() => { close(); choose(c.slug) }}>
+              {c.name}{value === c.slug && <Icon name="check" />}
+            </button>
+          )}
+          {term && !options.length && <p role="status">Няма такава категория.</p>}
+        </div>
+      </>}
+    </div>
+  </div>
+}
+
 function CatalogView({ retry }: { retry: () => void }) {
+  const drawer = useRef<HTMLDialogElement>(null)
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 760px)')
+    const updateLayout = () => setMobile(media.matches)
+    media.addEventListener('change', updateLayout)
+    return () => media.removeEventListener('change', updateLayout)
+  }, [])
   const [params, setParams] = useSearchParams()
   const f = useMemo(() => parseFilters(params), [params])
 
@@ -155,12 +219,60 @@ function CatalogView({ retry }: { retry: () => void }) {
   const total = current?.total ?? 0
   const err = current?.failed || (categoryError && f.category)
   const pages = Math.max(1, Math.ceil(total / PAGE))
-  const parents = cats?.filter((c) => c.parent_id === null) ?? []
+  const empty = !err && items?.length === 0
+  const onlyPromo = f.promo && !f.q && !f.category && !f.brands.length && !f.min && !f.max && !f.stock && !f.rating
   const title = f.q
     ? `Резултати за „${f.q}“`
     : f.promo
       ? 'Промоции'
       : currentCat?.name ?? 'Всички продукти'
+
+  const filters = (
+    <aside className="flt">
+      <h5 id="category-title">Категория</h5>
+      {categoryError && <p role="alert">Категориите не се заредиха. <button onClick={retry}>Опитай отново</button></p>}
+      {!categoryError && <CategoryFilter cats={cats ?? []} value={f.category} choose={category => update({ category })} />}
+
+      <h5>Производител</h5>
+      <div className="brand-options">
+      {brands.map((b) => (
+        <label key={b.id}>
+          <input type="checkbox" checked={f.brands.includes(b.id)} onChange={() => toggleBrand(b.id)} />
+          {b.name}
+        </label>
+      ))}
+      </div>
+
+      <h5>Цена (€)</h5>
+      <form onSubmit={applyPrice} key={`${f.min}-${f.max}`}
+            style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <input className="fi" aria-label="Минимална цена" name="min" type="number" min="0" placeholder="от" defaultValue={f.min} />
+        <input className="fi" aria-label="Максимална цена" name="max" type="number" min="0" placeholder="до" defaultValue={f.max} />
+        <button className="btn2">ОК</button>
+      </form>
+
+      <h5>Рейтинг</h5>
+      <select aria-label="Рейтинг" value={f.rating} onChange={(e) => update({ rating: e.target.value === '0' ? null : e.target.value })}>
+        <option value="0">Всички</option>
+        <option value="4">4 звезди и нагоре</option>
+        <option value="3">3 звезди и нагоре</option>
+      </select>
+
+      <h5>Други</h5>
+      <label>
+        <input type="checkbox" checked={f.stock} onChange={(e) => update({ stock: e.target.checked ? '1' : null })} />
+        Само налични
+      </label>
+      <label>
+        <input type="checkbox" checked={f.promo} onChange={(e) => update({ promo: e.target.checked ? '1' : null })} />
+        Само промоции
+      </label>
+
+      <button className="btn2" style={{ marginTop: 14, width: '100%' }} onClick={clearFilters}>
+        Изчисти филтрите
+      </button>
+    </aside>
+  )
 
   return (
     <main className="wrap">
@@ -171,82 +283,46 @@ function CatalogView({ retry }: { retry: () => void }) {
       <h2 style={{ margin: '0 0 6px' }}>{title}</h2>
 
       <div className="layout">
-        <aside className="flt">
-          <h5>Категория</h5>
-          {categoryError && <p role="alert">Категориите не се заредиха. <button onClick={retry}>Опитай отново</button></p>}
-          <select value={f.category} onChange={(e) => update({ category: e.target.value })}>
-            <option value="">Всички</option>
-            {parents.map((p) => (
-              <optgroup key={p.id} label={p.name}>
-                <option value={p.slug}>Всички в „{p.name}“</option>
-                {cats?.filter((c) => c.parent_id === p.id).map((c) => (
-                  <option key={c.id} value={c.slug}>{c.name}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-
-          <h5>Производител</h5>
-          {brands.map((b) => (
-            <label key={b.id}>
-              <input type="checkbox" checked={f.brands.includes(b.id)} onChange={() => toggleBrand(b.id)} />
-              {b.name}
-            </label>
-          ))}
-
-          <h5>Цена (€)</h5>
-          <form onSubmit={applyPrice} key={`${f.min}-${f.max}`}
-                style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input className="fi" name="min" type="number" min="0" placeholder="от" defaultValue={f.min} />
-            <input className="fi" name="max" type="number" min="0" placeholder="до" defaultValue={f.max} />
-            <button className="btn2" style={{ minHeight: 40 }}>OK</button>
-          </form>
-
-          <h5>Рейтинг</h5>
-          <select value={f.rating} onChange={(e) => update({ rating: e.target.value === '0' ? null : e.target.value })}>
-            <option value="0">Всички</option>
-            <option value="4">4★ и нагоре</option>
-            <option value="3">3★ и нагоре</option>
-          </select>
-
-          <h5>Други</h5>
-          <label>
-            <input type="checkbox" checked={f.stock} onChange={(e) => update({ stock: e.target.checked ? '1' : null })} />
-            Само налични
-          </label>
-          <label>
-            <input type="checkbox" checked={f.promo} onChange={(e) => update({ promo: e.target.checked ? '1' : null })} />
-            Само промоции
-          </label>
-
-          <button className="btn2" style={{ minHeight: 40, marginTop: 14, width: '100%' }} onClick={clearFilters}>
-            Изчисти филтрите
-          </button>
-        </aside>
+        {mobile ? <dialog className="filter-drawer" ref={drawer} aria-label="Филтри">
+          <div className="bar"><strong>Филтри</strong>
+            <button aria-label="Затвори" onClick={() => drawer.current?.close()}><Icon name="close" /></button>
+          </div>
+          {filters}
+          <button className="btn w" onClick={() => drawer.current?.close()}>Виж резултатите</button>
+        </dialog> : filters}
 
         <section>
-          <div className="bar">
+          {(!empty || mobile) && <div className="bar">
+            {mobile && <button className="btn2" onClick={() => drawer.current?.showModal()}><Icon name="filter" />Филтри</button>}
+            {!empty && <>
             <span>{items && !err && `Намерени: ${total} ${total === 1 ? 'продукт' : 'продукта'}`}</span>
             <select value={f.sort} onChange={(e) => update({ sort: e.target.value })} aria-label="Сортиране">
               {Object.entries(SORTS).map(([k, v]) => (
                 <option key={k} value={k}>{v.label}</option>
               ))}
             </select>
-          </div>
+            </>}
+          </div>}
 
           {current?.failed && <p className="err" role="alert">Продуктите не се заредиха. <button onClick={retry}>Опитай отново</button></p>}
-          {items === null && !err && <p className="empty">Зареждане...</p>}
-          {!err && items?.length === 0 && <p className="empty">Няма продукти по тези критерии.</p>}
+          {items === null && !err && <Skeleton />}
+          {empty && <div className="box catalog-empty" role="status">
+            <Icon name={onlyPromo ? 'products' : 'search'} />
+            <h3>{total ? 'Тази страница е празна' : onlyPromo ? 'В момента няма активни промоции' : 'Няма продукти по тези критерии'}</h3>
+            {total ? <button className="btn" onClick={() => update({ page: null })}>Към първата страница</button>
+              : onlyPromo || f.q ? <Link className="btn" to="/catalog">Разгледай всички продукти</Link>
+              : <button className="btn" onClick={() => setParams(f.promo ? { promo: '1' } : {})}>Изчисти филтрите</button>}
+          </div>}
 
           <div className="product-grid">{items?.map((p) => <ProductCard key={p.id} p={p} />)}</div>
 
           {pages > 1 && (
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', alignItems: 'center', margin: '22px 0' }}>
-              <button className="btn2" style={{ minHeight: 40 }} disabled={f.page <= 1}
-                      onClick={() => update({ page: String(f.page - 1) })}>← Назад</button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', alignItems: 'center', margin: '22px 0' }}>
+              <button className="btn2" disabled={f.page <= 1}
+                      onClick={() => update({ page: String(f.page - 1) })}>Назад</button>
               <span>Страница {f.page} от {pages}</span>
-              <button className="btn2" style={{ minHeight: 40 }} disabled={f.page >= pages}
-                      onClick={() => update({ page: String(f.page + 1) })}>Напред →</button>
+              <button className="btn2" disabled={f.page >= pages}
+                      onClick={() => update({ page: String(f.page + 1) })}>Напред</button>
             </div>
           )}
         </section>

@@ -1,3 +1,6 @@
+import { shortSpecs } from '../lib/shortSpecs'
+import Icon from './Icon'
+import Rating from './Rating'
 import { Link } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
@@ -6,10 +9,13 @@ import { money } from '../lib/format'
 export type ProductCardData = {
   categories?: { slug: string } | null
   id: number
+  sku: string
   slug: string
   name: string
   price: number
   old_price: number | null
+  sold_count?: number
+  created_at?: string
   stock: number
   avg_rating: number
   reviews_count: number
@@ -19,66 +25,60 @@ export type ProductCardData = {
 }
 
 export const PRODUCT_CARD_SELECT =
-  'id, slug, name, price, old_price, stock, avg_rating, reviews_count, categories(slug), brands(name), product_images(url, is_main), product_specs(name, value, sort_order)'
+  'id, sku, slug, name, price, old_price, stock, sold_count, created_at, avg_rating, reviews_count, categories(name, slug), brands(name), product_images(url, is_main), product_specs(name, value, sort_order)'
 
 export function Placeholder() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
-         strokeLinecap="round" strokeLinejoin="round">
-      <rect x="6" y="6" width="12" height="12" rx="2" />
-      <rect x="9.5" y="9.5" width="5" height="5" />
-      <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" />
-    </svg>
-  )
+  return <Icon name="image" />
 }
 
-export default function ProductCard({ p }: { p: ProductCardData }) {
+const newSince = Date.now() - 14 * 86400000
+
+export default function ProductCard({ p, bestSeller }: { p: ProductCardData; bestSeller?: boolean }) {
   const { add } = useCart()
   const { has, toggle } = useFavorites()
 
   const img = p.product_images.find((i) => i.is_main) ?? p.product_images[0]
-  const categoryIcons: Record<string, string> = {
-    'video-karti': 'gpu', procesori: 'cpu', monitori: 'mon', mishki: 'ms',
-    'ssd-diskove': 'ssd', klaviaturi: 'kb', slushalki: 'hs', kompyutri: 'pc',
-    'ram-pamet': 'ram',
-  }
-  const icon = categoryIcons[p.categories?.slug ?? '']
-  const specs = [...p.product_specs].sort((a, b) => a.sort_order - b.sort_order).slice(0, 4)
+  const specs = shortSpecs(p.product_specs)
   const discount = p.old_price ? Math.round(100 - (p.price / p.old_price) * 100) : 0
-
-  const [leva, stotinki] = (p.price * 1.95583).toFixed(2).split('.')
-  const productUrl = `/product/${p.slug}`
+  const fresh = p.created_at && Date.parse(p.created_at) >= newSince
+  const productUrl = '/product/' + p.slug
+  const score = p.avg_rating.toLocaleString('bg-BG', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
   return (
     <article className="listing-product">
       <div className="listing-visual">
         <Link to={productUrl} aria-label={p.name}>
-          {img ? <img src={img.url} alt="" loading="lazy" />
-            : icon ? <img src={'/storefront/' + icon + '.svg'} alt="" loading="lazy" />
-            : <Placeholder />}
-          <span className="listing-details">Виж повече <span aria-hidden="true">→</span></span>
+          {img ? <img src={img.url} alt="" loading="lazy" /> : <Placeholder />}
         </Link>
-        {discount > 0 && <span className="listing-discount">-{discount}%</span>}
-          <button className="listing-favorite" type="button" aria-label={`Любими: ${p.name}`} aria-pressed={has(p.id)} onClick={() => toggle(p.id)}>
-            {has(p.id) ? '♥' : '♡'}
-          </button>
+        {discount > 0 ? <span className="listing-discount"><span>Промоция </span>-{discount}%</span>
+          : bestSeller ? <span className="listing-discount fresh bestseller">Топ продажби</span>
+          : fresh && <span className="listing-discount fresh">Ново</span>}
       </div>
-      <Link className="listing-name" to={productUrl}>{p.name}</Link>
+      <Link className="listing-name" to={productUrl} title={p.name}>{p.name}</Link>
+      <div className="listing-meta">
+        <Link className="listing-rating" to={productUrl + '#reviews'}
+              aria-label={p.reviews_count ? `Оценка ${score} от 5, отзиви: ${p.reviews_count}` : 'Все още няма отзиви'}>
+          <Rating value={p.reviews_count ? p.avg_rating : 0} />
+          <span>{p.reviews_count > 0 && <b>{score} </b>}({p.reviews_count})</span>
+        </Link>
+        <div className="listing-tools">
+          <button type="button" aria-label={'Любими: ' + p.name} title="Любими" aria-pressed={has(p.id)} onClick={() => toggle(p.id)}>
+            <Icon name="favorites" />
+          </button>
+          <Link to={'/compare?ids=' + p.id} aria-label={'Сравни: ' + p.name} title="Сравни"><Icon name="compare" /></Link>
+        </div>
+      </div>
       {specs.length > 0 && <ul className="listing-specs">
-        {specs.map(s => <li key={s.name}><span aria-hidden="true">✓</span><span>{s.name}: <b>{s.value}</b></span></li>)}
+        {specs.map(value => <li key={value}>{value}</li>)}
       </ul>}
       <div className="listing-price">
-        {p.old_price !== null && p.old_price > p.price &&
-          <small>Предишна: <s>{money(p.old_price)}</s> {discount > 0 && <em>(-{discount}%)</em>}</small>}
+        {p.old_price !== null && p.old_price > p.price && <s>{p.sku.startsWith('AT-RRP-') && 'ПЦД '}{money(p.old_price)}</s>}
         <strong>{money(p.price)}</strong>
-        <strong aria-label={leva + ',' + stotinki + ' лева'}>{leva}<sup>.{stotinki}</sup> лв.</strong>
       </div>
-      <div className="listing-tools">
-        <button type="button" disabled={p.stock < 1} onClick={() => add(p.id)}>
-          {p.stock < 1 ? 'Изчерпан' : '+ Количка'}
-        </button>
-        <Link to={'/compare?ids=' + p.id}>Сравни</Link>
-      </div>
+      <button className="btn" type="button" aria-label={'Добави в количката: ' + p.name} disabled={p.stock < 1} onClick={() => add(p.id, 1, p.name)}>
+        <Icon name="cart" /><span>Добави в количката</span>
+      </button>
+      <span className={'listing-stock' + (p.stock > 0 ? ' available' : '')}>{p.stock > 0 ? 'В наличност' : 'Изчерпан'}</span>
     </article>
   )
 }

@@ -1,25 +1,13 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import Icon, { type IconName } from '../components/Icon'
 import './Profile.css'
 
 const roles = { customer: 'Клиент', manager: 'Мениджър', admin: 'Администратор' }
 
-const icons = {
-  orders: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
-  favorites: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z',
-  products: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-  list: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
-  next: 'm9 6 6 6-6 6',
-  logout: 'M10 3H4v18h6 M9 12h12 M16 7l5 5-5 5',
-}
-
-function Icon({ name }: { name: keyof typeof icons }) {
-  return <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={icons[name]} /></svg>
-}
-
 function AccountLink({ to, icon, title, detail }: {
   to: string
-  icon: keyof typeof icons
+  icon: IconName
   title: string
   detail: string
 }) {
