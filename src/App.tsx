@@ -14,7 +14,9 @@ import { AdminProducts, ProductEditor } from './pages/AdminProducts'
 import Checkout from './pages/Checkout'
 import Orders, { OrderDetails } from './pages/Orders'
 import StoreInfo from './pages/StoreInfo'
+import { lazy, Suspense } from 'react'
 
+const Configurator = lazy(() => import('./pages/Configurator'))
 
 export default function App() {
   return (
@@ -28,6 +30,7 @@ export default function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/register/firebase" element={<Navigate to="/register" replace />} />
         <Route path="/catalog" element={<Catalog />} />
+        <Route path="/configurator" element={<Suspense fallback={<main className="wrap" role="status">Зареждане…</main>}><Configurator /></Suspense>} />
         <Route path="/product/:slug" element={<ProductPage />} />
         <Route path="/cart" element={<Cart />} />
         {(['delivery', 'contacts', 'faq', 'about', 'terms', 'privacy'] as const).map(page =>

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useToast } from './ToastContext'
+import { mergeBundle } from '../lib/cartBundle'
 
 type Items = Record<number, number>
 
@@ -7,6 +8,7 @@ type CartState = {
   items: Items
   count: number
   add: (id: number, qty?: number, productName?: string) => void
+  addBundle: (parts: { id: number; stock: number }[]) => boolean
   setQty: (id: number, qty: number) => void
   remove: (id: number) => void
   clear: () => void
@@ -52,6 +54,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     toast({ productName })
   }
 
+  const addBundle: CartState['addBundle'] = parts => {
+    const next = mergeBundle(items, parts)
+    if (!next) return false
+    setItems(next)
+    toast({ productName: 'Комплектът от ' + parts.length + ' компонента' })
+    return true
+  }
+
   const setQty = (id: number, qty: number) =>
     setItems((prev) => {
       const next = { ...prev }
@@ -82,7 +92,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   return (
     <CartContext.Provider value={{
-      items, count, add, setQty, remove, clear, removeOrderedItems, promoCode, setPromoCode,
+      items, count, add, addBundle, setQty, remove, clear, removeOrderedItems, promoCode, setPromoCode,
     }}>
       {children}
     </CartContext.Provider>

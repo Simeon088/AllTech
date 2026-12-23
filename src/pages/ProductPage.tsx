@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useToast } from '../context/ToastContext'
-import { money } from '../lib/format'
+import { money, warrantyLabel } from '../lib/format'
 import ProductCard, {
   Placeholder,
   PRODUCT_CARD_SELECT,
@@ -247,8 +247,9 @@ function ProductView({ slug }: { slug: string }) {
     ['Производител', p.brands?.name ?? '-'],
     ['Модел', p.model ?? p.name],
     ['Код (SKU)', p.sku],
-    ['Гаранция', `${p.warranty_months} месеца`],
+    ['Гаранция', warrantyLabel(p)],
     ...[...p.product_specs]
+      .filter(s => s.name !== 'Гаранция' || s.value !== warrantyLabel(p))
       .sort((a, b) => a.sort_order - b.sort_order)
       .map((s): [string, string] => [s.name, s.value]),
   ]
@@ -303,7 +304,7 @@ function ProductView({ slug }: { slug: string }) {
             <p>Избираш начин на доставка и виждаш крайната цена при поръчка.</p>
             <Link to="/delivery">Доставка и плащане</Link>
           </div>
-          {p.warranty_months > 0 && <p className="detail-warranty">Гаранция <strong>{p.warranty_months} месеца</strong></p>}
+          {warrantyLabel(p) !== '—' && <p className="detail-warranty">Гаранция <strong>{warrantyLabel(p)}</strong></p>}
         </div>
         <aside ref={buyPanel} className="detail-offer" aria-label="Цена и покупка">
           <div className="pr">

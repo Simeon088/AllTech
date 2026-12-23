@@ -96,14 +96,19 @@ export default function Layout() {
         <div className="wrap nv">
           <button className="cats" aria-expanded={panelOpen} aria-controls="catpanel"
                   onClick={() => setPanelOpen((o) => !o)}>
-            <Icon name="menu" /> Всички категории
+            <Icon name="menu" /> <span><span className="nav-full">Всички </span>категории</span>
           </button>
-          <Link className="catalog-link" to="/catalog">Каталог</Link>
-          <Link className="promo-link" to="/catalog?promo=1">Промоции</Link>
+          <Link className="catalog-link" to="/catalog" onClick={() => setPanelOpen(false)}>Каталог</Link>
+          <Link className="promo-link" to="/catalog?promo=1" onClick={() => setPanelOpen(false)}>Промоции</Link>
+          <Link className="builder-link" to="/configurator" onClick={() => setPanelOpen(false)}
+            aria-current={location.pathname === '/configurator' ? 'page' : undefined}>
+            <Icon name="cpu" /><span><span className="nav-full">PC </span>конфигуратор</span>
+          </Link>
         </div>
 
         <div className={`cp2${panelOpen ? ' on' : ''}`} id="catpanel" onClick={() => setPanelOpen(false)}>
           <div className="cpg">
+            <Link className="all-products" to="/catalog">Всички продукти</Link>
             {groups.map(({ parent, children }) => (
               <div key={parent.id}>
                 <h4>{parent.name}</h4>
