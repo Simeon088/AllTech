@@ -9,7 +9,8 @@ import Profile from './pages/Profile'
 import Catalog from './pages/Catalog'
 import ProductPage from './pages/ProductPage'
 import Cart from './pages/Cart'
-import { Favorites, Compare } from './pages/Collections'
+import { Favorites } from './pages/Collections'
+import ComparisonProvider from './context/ComparisonProvider'
 import { AdminProducts, ProductEditor } from './pages/AdminProducts'
 import Checkout from './pages/Checkout'
 import Orders, { OrderDetails } from './pages/Orders'
@@ -17,11 +18,12 @@ import StoreInfo from './pages/StoreInfo'
 import { lazy, Suspense } from 'react'
 
 const Configurator = lazy(() => import('./pages/Configurator'))
+const Compare = lazy(() => import('./pages/Compare'))
 
 export default function App() {
   return (
     <Routes>
-      <Route element={<Layout />}>
+      <Route element={<ComparisonProvider><Layout /></ComparisonProvider>}>
         <Route path="/" element={<Home />} />
         <Route path="/auth/return" element={<Navigate to="/login" replace />} />
         <Route path="/forgot-password" element={<PasswordRecovery key="request" />} />
@@ -37,7 +39,7 @@ export default function App() {
           <Route key={page} path={page} element={<StoreInfo page={page} />} />
         )}
         <Route path="*" element={<StoreInfo />} />
-        <Route path="/compare" element={<Compare />} />
+        <Route path="/compare" element={<Suspense fallback={<main className="wrap" role="status">Зареждане…</main>}><Compare /></Suspense>} />
         <Route element={<ProtectedRoute role="staff" />}>
           <Route path="/admin/products" element={<AdminProducts />} />
           <Route path="/admin/products/:id" element={<ProductEditor />} />

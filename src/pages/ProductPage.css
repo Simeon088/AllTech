@@ -1,5 +1,7 @@
 .product-detail { max-width: 90rem; overflow-wrap: anywhere; }
 .detail-title { margin: 0 0 16px; }
+.detail-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; column-gap: 16px; }
+.detail-heading h1 { color: var(--ink); }
 .detail-title div, .detail-title a { font-size: .85rem; }
 .detail-title div { color: var(--blue); font-weight: 500; }
 .detail-title span { margin-left: .3rem; color: var(--muted); font-weight: 500; }
