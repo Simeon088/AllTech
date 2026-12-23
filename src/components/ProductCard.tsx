@@ -1,4 +1,5 @@
 import { shortSpecs } from '../lib/shortSpecs'
+import CompareToggle from './CompareToggle'
 import Icon from './Icon'
 import Rating from './Rating'
 import { Link } from 'react-router-dom'
@@ -7,7 +8,9 @@ import { useFavorites } from '../context/FavoritesContext'
 import { money } from '../lib/format'
 
 export type ProductCardData = {
-  categories?: { slug: string } | null
+  categories: { name: string; slug: string } | null
+  category_id: number
+  warranty_months: number
   id: number
   sku: string
   slug: string
@@ -25,7 +28,7 @@ export type ProductCardData = {
 }
 
 export const PRODUCT_CARD_SELECT =
-  'id, sku, slug, name, price, old_price, stock, sold_count, created_at, avg_rating, reviews_count, categories(name, slug), brands(name), product_images(url, is_main), product_specs(name, value, sort_order)'
+  'id, sku, slug, name, price, old_price, stock, category_id, warranty_months, sold_count, created_at, avg_rating, reviews_count, categories(name, slug), brands(name), product_images(url, is_main), product_specs(name, value, sort_order)'
 
 export function Placeholder() {
   return <Icon name="image" />
@@ -65,7 +68,6 @@ export default function ProductCard({ p, bestSeller }: { p: ProductCardData; bes
           <button type="button" aria-label={'Любими: ' + p.name} title="Любими" aria-pressed={has(p.id)} onClick={() => toggle(p.id)}>
             <Icon name="favorites" />
           </button>
-          <Link to={'/compare?ids=' + p.id} aria-label={'Сравни: ' + p.name} title="Сравни"><Icon name="compare" /></Link>
         </div>
       </div>
       {specs.length > 0 && <ul className="listing-specs">
@@ -78,7 +80,10 @@ export default function ProductCard({ p, bestSeller }: { p: ProductCardData; bes
       <button className="btn" type="button" aria-label={'Добави в количката: ' + p.name} disabled={p.stock < 1} onClick={() => add(p.id, 1, p.name)}>
         <Icon name="cart" /><span>Добави в количката</span>
       </button>
-      <span className={'listing-stock' + (p.stock > 0 ? ' available' : '')}>{p.stock > 0 ? 'В наличност' : 'Изчерпан'}</span>
+      <div className="listing-bottom">
+        <span className={'listing-stock' + (p.stock > 0 ? ' available' : '')}>{p.stock > 0 ? 'В наличност' : 'Изчерпан'}</span>
+        <CompareToggle product={p} />
+      </div>
     </article>
   )
 }

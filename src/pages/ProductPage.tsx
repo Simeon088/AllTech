@@ -1,4 +1,5 @@
 import { remember } from '../lib/recent'
+import CompareToggle from '../components/CompareToggle'
 import Rating from '../components/Rating'
 import Icon from '../components/Icon'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -266,7 +267,7 @@ function ProductView({ slug }: { slug: string }) {
 
       <header className="detail-title">
         <div>{p.brands?.name} <span>· SKU {p.sku}</span></div>
-        <h1>{p.name}</h1>
+        <div className="detail-heading"><h1>{p.name}</h1><CompareToggle product={p} /></div>
       </header>
       <div className="detail-overview">
         <div className="gal">

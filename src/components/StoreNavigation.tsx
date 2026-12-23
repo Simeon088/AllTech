@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import Icon from './Icon'
+import { useComparison } from '../context/comparison'
 
 export type Category = { id: number; parent_id: number | null; name: string; slug: string }
 type Panel = 'categories' | 'more'
@@ -12,11 +13,7 @@ export default function StoreNavigation({ categories }: { categories: Category[]
   const newest = pathname === '/catalog' && !promo && params.get('sort') === 'new'
   const [panel, setPanel] = useState<Panel | null>(null)
   const nav = useRef<HTMLElement>(null)
-  // Keep only the last comparison in memory, including when its last product is removed.
-  const [comparison, setComparison] = useState('')
-  const ids = params.get('ids') ?? ''
-  if (pathname === '/compare' && comparison !== ids) setComparison(ids)
-  const compareUrl = comparison ? '/compare?ids=' + encodeURIComponent(comparison) : '/compare'
+  const { products, url: compareUrl } = useComparison()
 
   useEffect(() => {
     if (!panel) return
@@ -53,7 +50,9 @@ export default function StoreNavigation({ categories }: { categories: Category[]
     <Link className="nav-item" to="/catalog?sort=new" aria-current={newest ? 'page' : undefined}>
       <Icon name="sparkles" />Нови продукти
     </Link>
-    <NavLink className="nav-item" to={compareUrl}><Icon name="compare" />Сравнение</NavLink>
+    <NavLink className="nav-item" to={compareUrl}><Icon name="compare" />Сравнение
+      {products.length > 0 && <span className="compare-count">{products.length}</span>}
+    </NavLink>
   </>
 
   return <nav className="nav" aria-label="Основна навигация" ref={nav}>
