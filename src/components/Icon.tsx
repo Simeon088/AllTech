@@ -1,4 +1,5 @@
 const icons = {
+  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',
   pause: 'M8 5v14M16 5v14',
   play: 'M7 4v16l13-8z',
   check: 'M4 12l5 5L20 6',
